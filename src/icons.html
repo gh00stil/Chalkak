@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8">
+<style>body{margin:0}.i{width:512px;height:512px;display:grid;place-items:center;position:relative;overflow:hidden}
+.e{font-size:300px;line-height:1;font-family:"Noto Color Emoji"}.t{font:700 300px/1 "Noto Sans CJK KR",sans-serif}</style>
+<div id="root"></div>
+<script>
+const cam = c => `<svg width="300" height="300" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="18" height="13.5" rx="3.2"/><circle cx="12" cy="13.2" r="3.6"/><path d="M8.3 6.5l1.5-2.4h4.4l1.5 2.4"/></svg>`;
+window.ICONS = {
+  white: `<div class="i" style="background:#FFFFFF"><span class="t" style="color:#D97757">₩</span></div>`,
+  snap:  `<div class="i" style="background:#0E7A68">${cam('#fff')}</div>`,
+  won:   `<div class="i" style="background:#18201C"><span class="t" style="color:#3CC3A8">₩</span></div>`,
+  pig:   `<div class="i" style="background:#F7C6D3"><span class="e">🐷</span></div>`,
+  money: `<div class="i" style="background:#FBE7A1"><span class="e">💰</span></div>`,
+  book:  `<div class="i" style="background:#D8E6FB"><span class="e">📒</span></div>`,
+  clover:`<div class="i" style="background:#F3F5F2"><span class="e">🍀</span></div>`,
+  sky:   `<div class="i" style="background:linear-gradient(160deg,#6FA4F5,#6D4AC4)">${cam('#fff')}</div>`,
+  peach: `<div class="i" style="background:#FFD9C2"><span class="t" style="color:#C8601A">₩</span></div>`,
+};
+</script>
