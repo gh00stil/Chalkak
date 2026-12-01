@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 node build.js
 work=$(mktemp -d)
-git fetch --depth=1 origin gh-pages
+git fetch --depth=1 origin gh-pages:refs/remotes/origin/gh-pages
 git worktree add "$work" origin/gh-pages --detach
 find "$work" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 cp -r dist/. "$work/"
