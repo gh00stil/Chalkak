@@ -205,6 +205,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .ccsw { width: 22px; height: 22px; border-radius: 6px; flex: none; }
 .ccn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ccmark { font-size: 11px; color: var(--accent); font-weight: 600; }
+.emgrid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
+.emgrid button { aspect-ratio: 1; font-size: 22px; border-radius: 10px; border: 1.5px solid transparent; display: grid; place-items: center; }
+.emgrid button.on { border-color: var(--accent); background: var(--accent-soft); }
 .swgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .swgrid button { aspect-ratio: 1; max-width: 100%; border-radius: 12px; border: 2px solid transparent; }
 .swgrid button.on { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--surface); }
@@ -1815,7 +1818,7 @@ const ICONS = { white: '흰 바탕 원화', snap: '찰칵', won: '원화', pig: 
 function applyAppearance() {
   const th = THEMES[db.theme] || THEMES.classic;
   // category + book colours follow the theme; books keep their slot in the palette
-  CATS.forEach(c => { c.color0 ||= c.color; c.color = (db.catColors && db.catColors[c.id]) || (th.cats && th.cats[c.id]) || c.color0; });
+  CATS.forEach(c => { c.color0 ||= c.color; c.icon0 ||= c.icon; c.color = (db.catColors && db.catColors[c.id]) || (th.cats && th.cats[c.id]) || c.color0; c.icon = (db.catIcons && db.catIcons[c.id]) || c.icon0; });
   const oldPal = [...BOOK_COLORS], newPal = th.books || BOOK_COLORS_BRIGHT;
   newPal.forEach((c, i) => BOOK_COLORS[i] = c);
   db.books.forEach(b => { const i = oldPal.indexOf(b.color) >= 0 ? oldPal.indexOf(b.color) : BOOK_COLORS_BRIGHT.indexOf(b.color); if (i >= 0) b.color = newPal[i]; });
@@ -1965,7 +1968,7 @@ function stampChanges() {
 }
 function syncPayload() {
   return { app: 'chalkak', v: 3, exportedAt: Date.now(), tx: db.tx.filter(t => !t.sample), plans: (db.plans || []).filter(t => !t.sample),
-    books: db.books.filter(b => !b.sample), rules: db.rules, startBal: db.startBal, catColors: db.catColors || {}, del: db.del || {} };
+    books: db.books.filter(b => !b.sample), rules: db.rules, startBal: db.startBal, catColors: db.catColors || {}, catIcons: db.catIcons || {}, del: db.del || {} };
 }
 function mergeIn(d) {
   if (!d || !Array.isArray(d.tx)) throw new Error('형식이 맞지 않아요');
@@ -1990,6 +1993,7 @@ function mergeIn(d) {
   db.rules = { ...(d.rules || {}), ...db.rules };
   db.startBal = { ...(d.startBal || {}), ...db.startBal };
   db.catColors = { ...(d.catColors || {}), ...(db.catColors || {}) };
+  db.catIcons = { ...(d.catIcons || {}), ...(db.catIcons || {}) };
   db.del = del;
   fixBooks();
   rehash();
@@ -2044,23 +2048,29 @@ function wireSync(root) {
 }
 
 /* ---------- 카테고리 색 직접 고르기 ---------- */
+const EMOJIS = ['🍚', '🍜', '🍔', '🍕', '🍣', '🥗', '🍗', '🥐', '☕', '🧋', '🍰', '🍺', '🛒', '🏪', '🧺', '🛍️', '👗', '👟', '💄', '🚌', '🚇', '🚕', '🚗', '⛽', '🏠', '💡', '📱', '📺', '🎧', '💊', '🏥', '💪', '🎬', '🎮', '🎨', '🎵', '✈️', '🏖️', '🏨', '📚', '✏️', '🎓', '🎁', '💐', '💌', '🔁', '🏦', '💳', '💰', '💵', '🐶', '🐱', '👶', '💇', '🧾', '📦', '⭐', '❤️'];
 const SWATCHES = [...new Set([...Object.values(MUTED), '#03468F', '#006781', '#B9C8D0', '#C9B8B1', '#5E6B8C', '#4F7F86', ...CATS.map(c => c.color0 || c.color)])];
 function catColorsHtml() {
-  const custom = Object.keys(db.catColors || {}).length;
-  return `<div class="sec"><h3>카테고리 색</h3>
-    <div class="catcolors">${CATS.map(c => `<button data-catcolor="${c.id}"><span class="ccsw" style="background:${c.color}"></span><span class="ccn">${c.icon} ${c.name}</span>${db.catColors && db.catColors[c.id] ? '<span class="ccmark">변경</span>' : ''}</button>`).join('')}</div>
-    ${custom ? `<button class="txtbtn" id="ccReset" style="margin-top:8px;padding-left:0">모두 테마 기본 색으로 되돌리기</button>` : ''}</div>`;
+  const custom = Object.keys(db.catColors || {}).length + Object.keys(db.catIcons || {}).length;
+  return `<div class="sec"><h3>카테고리 아이콘 · 색</h3>
+    <div class="catcolors">${CATS.map(c => `<button data-catcolor="${c.id}"><span class="ccsw" style="background:${c.color}"></span><span class="ccn">${c.icon} ${c.name}</span>${(db.catColors && db.catColors[c.id]) || (db.catIcons && db.catIcons[c.id]) ? '<span class="ccmark">변경</span>' : ''}</button>`).join('')}</div>
+    ${custom ? `<button class="txtbtn" id="ccReset" style="margin-top:8px;padding-left:0">아이콘·색 모두 기본으로 되돌리기</button>` : ''}</div>`;
 }
 function wireCatColors(root) {
   root.querySelectorAll('[data-catcolor]').forEach(b => b.onclick = () => catColorSheet(b.dataset.catcolor));
   const r = root.querySelector('#ccReset');
-  if (r) r.onclick = () => { db.catColors = {}; save(); applyAppearance(); render(); renderSettings(root); toast('카테고리 색을 되돌렸어요'); };
+  if (r) r.onclick = () => { db.catColors = {}; db.catIcons = {}; save(); applyAppearance(); render(); renderSettings(root); toast('카테고리 아이콘과 색을 되돌렸어요'); };
 }
 function catColorSheet(id) {
   const c = CAT[id];
-  const sh = openSheet(`${c.icon} ${c.name} 색`, `
+  const sh = openSheet(`${c.name} 꾸미기`, `
+    <div class="field"><label>아이콘</label>
+      <div class="emgrid">${EMOJIS.map(e => `<button data-em="${e}" class="${e === c.icon ? 'on' : ''}">${e}</button>`).join('')}</div>
+      <div style="display:flex;gap:8px;margin-top:10px;align-items:center"><input class="inp" id="emIn" placeholder="다른 이모지 입력" maxlength="8" style="flex:1"><button class="btn" id="emSet" style="flex:none">적용</button><button class="btn" id="emDef" style="flex:none">기본</button></div></div>
+    <div class="field" style="margin-top:6px"><label>색</label>
     <div class="swgrid">${SWATCHES.map(col => `<button data-col="${col}" class="${col.toLowerCase() === c.color.toLowerCase() ? 'on' : ''}" style="background:${col}" aria-label="${col}"></button>`).join('')}</div>
-    <label class="chk" style="margin-top:16px"><input type="color" id="ccPick" value="${c.color}" style="width:44px;height:32px;border:0;background:none;padding:0"> 직접 고르기</label>`,
+    </div>
+    <label class="chk" style="margin-top:12px"><input type="color" id="ccPick" value="${c.color}" style="width:44px;height:32px;border:0;background:none;padding:0"> 직접 고르기</label>`,
     `<button class="btn" id="ccDef">테마 기본 색</button><button class="btn pri" id="ccDone">완료</button>`);
   const set = col => {
     (db.catColors ||= {})[id] = col; if (!col) delete db.catColors[id];
@@ -2068,6 +2078,15 @@ function catColorSheet(id) {
     sh.querySelectorAll('[data-col]').forEach(x => x.classList.toggle('on', x.dataset.col === col));
   };
   sh.querySelectorAll('[data-col]').forEach(b => b.onclick = () => set(b.dataset.col));
+  const setIcon = em => {
+    (db.catIcons ||= {})[id] = em; if (!em) delete db.catIcons[id];
+    save(); applyAppearance(); render();
+    sh.querySelectorAll('[data-em]').forEach(x => x.classList.toggle('on', x.dataset.em === CAT[id].icon));
+    sh.querySelector('.hd h2').textContent = `${CAT[id].name} 꾸미기`;
+  };
+  sh.querySelectorAll('[data-em]').forEach(b => b.onclick = () => setIcon(b.dataset.em));
+  sh.querySelector('#emSet').onclick = () => { const raw = sh.querySelector('#emIn').value.trim(); let v; try { v = [...new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(raw)][0]?.segment; } catch (e) { v = Array.from(raw).slice(0, 2).join(''); } if (v) setIcon(v); };
+  sh.querySelector('#emDef').onclick = () => setIcon(null);
   sh.querySelector('#ccPick').oninput = e => set(e.target.value.toUpperCase());
   sh.querySelector('#ccDef').onclick = () => { set(null); settingsSheet(); };
   sh.querySelector('#ccDone').onclick = () => settingsSheet();

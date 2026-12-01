@@ -205,6 +205,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .ccsw { width: 22px; height: 22px; border-radius: 6px; flex: none; }
 .ccn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ccmark { font-size: 11px; color: var(--accent); font-weight: 600; }
+.emgrid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
+.emgrid button { aspect-ratio: 1; font-size: 22px; border-radius: 10px; border: 1.5px solid transparent; display: grid; place-items: center; }
+.emgrid button.on { border-color: var(--accent); background: var(--accent-soft); }
 .swgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .swgrid button { aspect-ratio: 1; max-width: 100%; border-radius: 12px; border: 2px solid transparent; }
 .swgrid button.on { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--surface); }
