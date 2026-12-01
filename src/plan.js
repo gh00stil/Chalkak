@@ -635,7 +635,9 @@ function wireSync(root) {
 
 /* ---------- 카테고리 색 직접 고르기 ---------- */
 const EMOJIS = ['🍚', '🍜', '🍔', '🍕', '🍣', '🥗', '🍗', '🥐', '☕', '🧋', '🍰', '🍺', '🛒', '🏪', '🧺', '🛍️', '👗', '👟', '💄', '🚌', '🚇', '🚕', '🚗', '⛽', '🏠', '💡', '📱', '📺', '🎧', '💊', '🏥', '💪', '🎬', '🎮', '🎨', '🎵', '✈️', '🏖️', '🏨', '📚', '✏️', '🎓', '🎁', '💐', '💌', '🔁', '🏦', '💳', '💰', '💵', '🐶', '🐱', '👶', '💇', '🧾', '📦', '⭐', '❤️'];
-const SWATCHES = [...new Set([...Object.values(MUTED), '#03468F', '#006781', '#B9C8D0', '#C9B8B1', '#5E6B8C', '#4F7F86', ...CATS.map(c => c.color0 || c.color)])];
+// 고르는 색 20개 (5개씩 4줄) — 가계부 색·카테고리 색 공통
+const SWATCHES = ['#03468F', '#A99891', '#74A1A8', '#7584A2', '#909BB4', '#5F8E95', '#B09A9F', '#5B7BA6', '#006781', '#B9C8D0',
+  '#C9B8B1', '#5E6B8C', '#E2703A', '#C2477A', '#2F7DC4', '#6B6FD1', '#D04545', '#D69A1F', '#1F9AA6', '#4E8A3E'];
 function catColorsHtml() {
   const custom = Object.keys(db.catColors || {}).length + Object.keys(db.catIcons || {}).length;
   return `<div class="sec"><h3>카테고리 아이콘 · 색</h3>
@@ -681,7 +683,7 @@ function catColorSheet(id) {
 /* ---------- 가계부 색 고르기 ---------- */
 function bookColorSheet(id) {
   const b = bookOf(id);
-  const pal = [...new Set([...BOOK_COLORS, ...SWATCHES])];
+  const pal = SWATCHES;
   const sh = openSheet(`${esc(b.name)} 색`, `
     <div class="swgrid">${pal.map(col => `<button data-col="${col}" class="${col.toLowerCase() === b.color.toLowerCase() ? 'on' : ''}" style="background:${col}" aria-label="${col}"></button>`).join('')}</div>
     <label class="chk" style="margin-top:12px"><input type="color" id="bcPick" value="${b.color}" style="width:44px;height:32px;border:0;background:none;padding:0"> 직접 고르기</label>`,
