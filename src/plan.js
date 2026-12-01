@@ -384,7 +384,14 @@ function renderPop() {
 }
 
 /* ---------- appearance: color theme + app icon ---------- */
+const MUTED = { food: '#A99891', cafe: '#8E7B74', mart: '#8AAEAE', shop: '#8B90A0', trans: '#718DA4', home: '#7584A2', sub: '#909BB4',
+  health: '#74A1A8', fun: '#A3B3BF', travel: '#5F8E95', edu: '#6F7E81', gift: '#B09A9F', xfer: '#9E9FA0', income: '#5B7BA6', etc: '#8F8F8F' };
 const THEMES = {
+  classic: { name: '클래식', l: ['#03468F', '#E3EAF3'], d: ['#7FA6DE', '#16233A'], cats: MUTED,
+    books: ['#03468F', '#A99891', '#74A1A8', '#7584A2', '#8AAEAE', '#718DA4', '#6F7E81', '#909BB4'],
+    // 빨간색 대신 쓰는 색 (경고·삭제·일요일·잔액 부족)
+    vars: { l: { '--danger': '#006781', '--risk': '#006781', '--sun': '#006781', '--income': '#03468F', '--hide': '#7584A2', '--sw': '#718DA4', '--river': '#CBD6DD' },
+            d: { '--danger': '#4FA9BE', '--risk': '#4FA9BE', '--sun': '#4FA9BE', '--income': '#7FA6DE', '--hide': '#8B96B4', '--sw': '#8FAAC0', '--river': '#2A3540' } } },
   green:  { name: '초록', l: ['#0E7A68', '#DDF0EB'], d: ['#3CC3A8', '#163A32'] },
   blue:   { name: '파랑', l: ['#2563C9', '#E1EBFA'], d: ['#6FA4F5', '#172A47'] },
   purple: { name: '보라', l: ['#6D4AC4', '#ECE6FA'], d: ['#A890F0', '#2A2245'] },
@@ -395,11 +402,17 @@ const THEMES = {
 const MODES = { system: '자동', light: '밝게', dark: '어둡게' };
 const ICONS = { white: '흰 바탕 원화', snap: '찰칵', won: '원화', pig: '돼지', money: '돈주머니', book: '수첩', clover: '네잎클로버', sky: '노을 찰칵', peach: '복숭아 원화' };
 function applyAppearance() {
-  const th = THEMES[db.theme] || THEMES.green;
+  const th = THEMES[db.theme] || THEMES.classic;
+  // category + book colours follow the theme; books keep their slot in the palette
+  CATS.forEach(c => { c.color0 ||= c.color; c.color = (th.cats && th.cats[c.id]) || c.color0; });
+  const oldPal = [...BOOK_COLORS], newPal = th.books || BOOK_COLORS_BRIGHT;
+  newPal.forEach((c, i) => BOOK_COLORS[i] = c);
+  db.books.forEach(b => { const i = oldPal.indexOf(b.color) >= 0 ? oldPal.indexOf(b.color) : BOOK_COLORS_BRIGHT.indexOf(b.color); if (i >= 0) b.color = newPal[i]; });
   let st = document.getElementById('themeStyle');
   if (!st) { st = document.createElement('style'); st.id = 'themeStyle'; document.body.append(st); }
-  const v = ([a, b]) => `--accent:${a};--accent-soft:${b};`;
-  st.textContent = `:root{${v(th.l)}} @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${v(th.d)}}} :root[data-theme="dark"]{${v(th.d)}}`;
+  const ex = m => Object.entries((th.vars && th.vars[m]) || {}).map(([k, v]) => `${k}:${v};`).join('');
+  const v = ([a, b], m) => `--accent:${a};--accent-soft:${b};${ex(m)}`;
+  st.textContent = `:root{${v(th.l, 'l')}} @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${v(th.d, 'd')}}} :root[data-theme="dark"]{${v(th.d, 'd')}}`;
   const root = document.documentElement;
   if (db.mode === 'light' || db.mode === 'dark') root.setAttribute('data-theme', db.mode);
   else if (db.modeSet) root.removeAttribute('data-theme');
@@ -417,7 +430,7 @@ function appearanceHtml() {
         ? '아이콘을 고른 뒤 Safari 공유 버튼 → "홈 화면에 추가"를 다시 하면 새 아이콘으로 설치돼요. 이미 추가한 아이콘은 길게 눌러 지우고 다시 추가해 주세요.'
         : '홈 화면 아이콘은 이 앱을 내 웹 주소에 올려서 설치했을 때 적용돼요. 지금처럼 Claude 링크로 열면 홈 화면에 Claude 아이콘이 보여요.'}</p></div>
     <div class="sec"><h3>색깔 테마</h3>
-      <div class="themegrid">${Object.entries(THEMES).map(([id, t]) => `<button data-theme-pick="${id}" class="${(db.theme || 'green') === id ? 'on' : ''}"><span class="tsw"><i style="background:${t.l[0]}"></i><i style="background:${t.d[0]}"></i></span>${t.name}</button>`).join('')}</div>
+      <div class="themegrid">${Object.entries(THEMES).map(([id, t]) => `<button data-theme-pick="${id}" class="${(db.theme || 'classic') === id ? 'on' : ''}"><span class="tsw"><i style="background:${t.l[0]}"></i><i style="background:${t.d[0]}"></i></span>${t.name}</button>`).join('')}</div>
       <div class="seg3" style="margin-top:10px">${Object.entries(MODES).map(([id, n]) => `<button data-mode="${id}" class="${(db.mode || 'system') === id ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
 }
 function wireAppearance(root, redraw) {
