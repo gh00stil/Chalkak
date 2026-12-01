@@ -392,6 +392,7 @@ details.raw pre { font-size: 11px; white-space: pre-wrap; color: var(--muted); }
   </div>
 </div>
 <input type="file" id="file" accept="image/*" multiple hidden>
+<input type="file" id="file3" accept=".json,application/json" hidden>
 <input type="file" id="file2" accept=".pdf,.xlsx,.xls,.csv,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
 <div class="toast" id="toast"><span id="toastMsg"></span><button id="toastBtn" hidden>되돌리기</button></div>
 
@@ -621,7 +622,7 @@ function fixBooks() {
 const bookOf = id => db.books.find(b => b.id === id) || db.books[0];
 // where new entries go: the only checked book, or 기본 가계부 when several are checked
 const defaultBook = () => db.view.length === 1 ? db.view[0] : (db.view.includes('main') ? 'main' : db.view[0]);
-function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
+function save() { stampChanges(); try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('저장 공간이 부족해요. 설정에서 iCloud에 저장해 두세요'); } }
 function clearSamples() {
   if (db.tx.some(t => t.sample)) db.tx = db.tx.filter(t => !t.sample);
   if ((db.plans || []).some(t => t.sample)) db.plans = db.plans.filter(t => !t.sample);
@@ -1013,6 +1014,7 @@ $('#fab').onclick = () => {
   sh.querySelector('#pickFile').onclick = () => { $('#file2').value = ''; $('#file2').click(); };
 };
 $('#file').onchange = e => { const files = [...e.target.files]; if (files.length) runImport(files); };
+$('#file3').onchange = e => { const f = e.target.files[0]; if (f) importSync(f); };
 $('#file2').onchange = e => { const files = [...e.target.files]; if (files.length) runFileImport(files); };
 
 let worker = null, workerReady = null;
@@ -1183,7 +1185,8 @@ function settingsSheet() { const sh = openSheet('설정', ''); renderSettings(sh
 function renderSettings(sh) {
   const rules = Object.entries(db.rules);
   const real = db.tx.filter(t => !t.sample);
-  sh.innerHTML = `${appearanceHtml()}
+  sh.innerHTML = `${syncHtml()}
+    ${appearanceHtml()}
     <div class="sec"><h3>가계부</h3><div class="list"><button id="sBooks"><span>가계부 추가 · 이름 바꾸기</span><span class="x num">${db.books.length}개</span></button></div></div>
     <div class="sec"><h3>내보내기 · 백업</h3><div class="list">
       <button id="sCsv"><span>보고 있는 가계부 · 이번 달 CSV 복사</span><span class="x">엑셀·넘버스에 붙여넣기</span></button>
@@ -1194,31 +1197,23 @@ function renderSettings(sh) {
       ${rules.length ? `<div class="list" id="rules">${rules.map(([k, c]) => `<div><span>${esc(k)} → ${CAT[c] ? CAT[c].icon + ' ' + CAT[c].name : c}</span><button class="x" data-rule="${esc(k)}">삭제</button></div>`).join('')}</div>`
         : `<p class="note">카테고리를 바꾸면 같은 이름의 내역은 다음부터 자동으로 그 카테고리가 돼요.</p>`}</div>
     <div class="sec"><h3>데이터</h3><div class="list"><button id="sWipe" style="color:var(--danger)"><span>모든 내역 삭제</span><span class="x num">${db.tx.length}건</span></button></div>
-      <p class="note" style="margin-top:10px">모든 내역은 이 기기의 브라우저 안에만 저장돼요. Safari 방문 기록·웹사이트 데이터를 지우면 함께 사라지니, 가끔 백업 코드를 복사해 메모 앱 등에 보관해 두세요.</p></div>`;
+      <p class="note" style="margin-top:10px">모든 내역은 이 기기 안에 저장돼요. iCloud에 저장해 두면 기기를 잃어버리거나 Safari 데이터를 지워도 불러와서 되살릴 수 있어요.</p></div>`;
   wireAppearance(sh, () => renderSettings(sh));
   sh.querySelector('#sBooks').onclick = booksSheet;
+  wireSync(sh);
   const csv = list => '가계부,날짜,시간,내역,구분,카테고리,금액,숨김,메모\n' + list.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
     .map(t => [bookOf(t.book).name, t.date, t.time || '', t.name, t.type === 'in' ? '수입' : '지출', CAT[t.cat]?.name || t.cat, t.amount, t.hidden ? 'Y' : '', t.memo || '']
       .map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
   sh.querySelector('#sCsv').onclick = () => copyText(csv(monthTx().filter(t => !t.sample)), 'CSV를 복사했어요');
   sh.querySelector('#sCsvAll').onclick = () => copyText(csv([...real]), 'CSV를 복사했어요');
-  sh.querySelector('#sBak').onclick = () => copyText(JSON.stringify({ app: 'chalkak', v: 2, tx: real, rules: db.rules, books: db.books.filter(b => !b.sample), plans: db.plans.filter(t => !t.sample), startBal: db.startBal }), '백업 코드를 복사했어요');
+  sh.querySelector('#sBak').onclick = () => copyText(JSON.stringify(syncPayload()), '백업 코드를 복사했어요');
   sh.querySelector('#sRes').onclick = () => {
     const s2 = openSheet('백업 코드로 복원', `<p class="hint">복사해 둔 백업 코드를 붙여넣어 주세요. 같은 내역은 한 번만 들어가요.</p><textarea class="inp" id="resTxt" placeholder='{"app":"chalkak",...}'></textarea>`,
       `<button class="btn pri" id="resGo">복원</button>`);
     s2.querySelector('#resGo').onclick = () => {
       try {
-        const d = JSON.parse(s2.querySelector('#resTxt').value);
-        if (!Array.isArray(d.tx)) throw 0;
-        clearSamples();
-        const ids = new Set(db.tx.map(t => t.id)); let k = 0;
-        (d.books || []).forEach(b => { if (!db.books.some(x => x.id === b.id)) { db.books.push(b); db.view.push(b.id); } });
-        d.tx.forEach(t => { if (!ids.has(t.id)) { db.tx.push(t); k++; } });
-        const pids = new Set(db.plans.map(t => t.id)); (d.plans || []).forEach(t => { if (!pids.has(t.id)) db.plans.push(t); });
-        Object.assign(db.startBal, d.startBal || {});
-        fixBooks();
-        Object.assign(db.rules, d.rules || {});
-        save(); closeSheet(); render(); toast(`${k}건을 복원했어요`);
+        const r = mergeIn(JSON.parse(s2.querySelector('#resTxt').value));
+        save(); closeSheet(); render(); toast(`${r.added}건을 새로 넣고 ${r.updated}건을 바꿨어요`);
       } catch (e) { toast('백업 코드 형식이 맞지 않아요'); }
     };
   };
@@ -1921,7 +1916,104 @@ async function runFileImport(files) {
   reviewSheet(found, [], raws, fails);
 }
 
+/* ---------- iCloud sync (file based) ----------
+   Every saved item carries u = last change time; deletions are kept in db.del {id: time}.
+   Two devices exchange one JSON file through iCloud Drive and merge item by item (newest wins). */
+const SYNC_NAME = '찰칵가계부-동기화.json';
+let lastHash = new Map();
+const itemsAll = () => [...db.tx, ...(db.plans || []), ...db.books].filter(x => !x.sample);
+const strip = x => { const { u, ...rest } = x; return JSON.stringify(rest); };
+function rehash() { lastHash = new Map(itemsAll().map(x => [x.id, strip(x)])); }
+function stampChanges() {
+  const now = Date.now(), seen = new Set();
+  db.del ||= {};
+  itemsAll().forEach(x => {
+    seen.add(x.id);
+    const h = strip(x);
+    if (lastHash.get(x.id) !== h) { x.u = now; lastHash.set(x.id, h); }
+    if (db.del[x.id]) delete db.del[x.id];
+  });
+  [...lastHash.keys()].forEach(id => { if (!seen.has(id)) { db.del[id] = now; lastHash.delete(id); } });
+}
+function syncPayload() {
+  return { app: 'chalkak', v: 3, exportedAt: Date.now(), tx: db.tx.filter(t => !t.sample), plans: (db.plans || []).filter(t => !t.sample),
+    books: db.books.filter(b => !b.sample), rules: db.rules, startBal: db.startBal, del: db.del || {} };
+}
+function mergeIn(d) {
+  if (!d || !Array.isArray(d.tx)) throw new Error('형식이 맞지 않아요');
+  clearSamples();
+  const del = { ...(db.del || {}) };
+  Object.entries(d.del || {}).forEach(([k, v]) => { del[k] = Math.max(del[k] || 0, v); });
+  let added = 0, updated = 0, removed = 0;
+  const merge = (local, remote) => {
+    const map = new Map(local.map(x => [x.id, x]));
+    (remote || []).forEach(r => {
+      const l = map.get(r.id);
+      if (!l) { map.set(r.id, r); added++; }
+      else if ((r.u || 0) > (l.u || 0)) { map.set(r.id, r); if (strip(r) !== strip(l)) updated++; }
+    });
+    return [...map.values()].filter(x => { const gone = del[x.id] && del[x.id] >= (x.u || 0); if (gone) removed++; return !gone; });
+  };
+  const before = new Set(db.books.map(b => b.id));
+  db.tx = merge(db.tx, d.tx);
+  const a0 = added; db.plans = merge(db.plans || [], d.plans); const planAdded = added - a0;
+  db.books = merge(db.books, d.books);
+  db.books.forEach(b => { if (!before.has(b.id)) db.view.push(b.id); });
+  db.rules = { ...(d.rules || {}), ...db.rules };
+  db.startBal = { ...(d.startBal || {}), ...db.startBal };
+  db.del = del;
+  fixBooks();
+  rehash();
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {}
+  return { added, updated, removed, planAdded };
+}
+function pendingChanges() {
+  const t = db.lastExport || 0;
+  return itemsAll().filter(x => (x.u || 0) > t).length + Object.values(db.del || {}).filter(v => v > t).length;
+}
+const ago = ts => { if (!ts) return '아직 안 함'; const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${Math.round(m / 1440)}일 전`; };
+async function exportSync() {
+  const json = JSON.stringify(syncPayload());
+  const file = new File([json], SYNC_NAME, { type: 'application/json' });
+  const done = () => { db.lastExport = Date.now(); save(); render(); if (sheetEl && sheetEl.sh.querySelector('#syncSec')) renderSettings(sheetEl.sh.querySelector('.bd')); };
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file] });             // 공유 시트 → "파일에 저장" → iCloud Drive
+      done(); toast('저장했어요. 다른 기기에서 불러오면 합쳐져요'); return;
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = SYNC_NAME;
+    document.body.append(a); a.click(); a.remove();
+    done(); toast('동기화 파일을 내려받았어요');
+  } catch (e) { copyText(json, '동기화 코드를 복사했어요'); }
+}
+function importSync(file) {
+  file.text().then(txt => {
+    const r = mergeIn(JSON.parse(txt));
+    db.lastImport = Date.now(); save(); render();
+    const parts = [r.added && `새로 ${r.added}건`, r.updated && `바뀐 ${r.updated}건`, r.removed && `지운 ${r.removed}건`].filter(Boolean);
+    toast(parts.length ? `합쳤어요 · ${parts.join(' · ')}` : '이미 같은 내용이에요');
+    if (sheetEl && sheetEl.sh.querySelector('#syncSec')) renderSettings(sheetEl.sh.querySelector('.bd'));
+  }).catch(() => toast('찰칵 가계부 동기화 파일이 아니에요'));
+}
+function syncHtml() {
+  const n = pendingChanges();
+  return `<div class="sec" id="syncSec"><h3>iCloud 동기화 (아이폰 ↔ 아이패드)</h3>
+    <div class="list">
+      <button id="syncOut"><span>iCloud에 저장하기</span><span class="x">${n ? `바뀐 내용 ${n}건` : ago(db.lastExport)}</span></button>
+      <button id="syncIn"><span>iCloud에서 불러와 합치기</span><span class="x">${ago(db.lastImport)}</span></button>
+    </div>
+    <p class="note" style="margin-top:10px">① 이 기기에서 <b>저장하기</b> → 공유 창에서 <b>"파일에 저장"</b> → iCloud Drive에 저장 (같은 이름이면 "대치")<br>
+    ② 다른 기기에서 <b>불러와 합치기</b> → iCloud Drive의 <b>${SYNC_NAME}</b> 선택<br>
+    두 기기에서 따로 고친 내용도 항목별로 더 최근 것으로 합쳐지고, 지운 내역은 다른 기기에서도 지워져요. 기기를 바꿔 쓰기 전에 저장 → 불러오기를 한 번씩 해 주세요.</p></div>`;
+}
+function wireSync(root) {
+  root.querySelector('#syncOut').onclick = exportSync;
+  root.querySelector('#syncIn').onclick = () => { $('#file3').value = ''; $('#file3').click(); };
+}
 
-load(); applyAppearance(); updSel(); render();
+
+load(); rehash(); applyAppearance(); updSel(); render();
 </script>
 </body></html>
