@@ -888,7 +888,7 @@ async function prep(file) {
   const url = URL.createObjectURL(file);
   const img = await loadImg(url);
   let w = img.naturalWidth, h = img.naturalHeight;
-  let s = w < 900 ? 2 : w > 1700 ? 1700 / w : 1;
+  let s = w < 900 ? 2 : w > 2600 ? 2600 / w : 1;               // 표 캡쳐는 글씨가 작아서 크게 유지
   if (w * s * h * s > 16e6) s = Math.sqrt(16e6 / (w * h));
   const cv = document.createElement('canvas'); cv.width = Math.round(w * s); cv.height = Math.round(h * s);
   const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -927,7 +927,8 @@ async function runImport(files) {
       const { data } = await w.recognize(cv);
       const rows = wordsToRows(data.words || []);
       raws.push(rows.map(r => r.text).join('\n'));
-      parseRows(rows, { ref: today, rules: db.rules }).forEach(t => found.push({ ...t, img: fileIdx }));
+      const tbl = parseTableRows(rows, { ref: today, rules: db.rules });   // 거래내역 표 캡쳐면 칸별로 읽기
+      (tbl.length >= 2 ? tbl : parseRows(rows, { ref: today, rules: db.rules })).forEach(t => found.push({ ...t, img: fileIdx }));
     }
   } catch (err) {
     console.error(err);
@@ -941,6 +942,7 @@ async function runImport(files) {
 function reviewSheet(found, imgs, raws, fails = []) {
   // de-duplicate against the ledger and across screenshots (same tx seen in two overlapping captures)
   // same name, or same minute (OCR may misread a letter of the name but time+amount rarely collide)
+  markOffsets(found);                                     // 가승인→취소, 캐시백→용돈 이동처럼 서로 지워지는 쌍
   const keys = t => [dupKey(t)].concat(t.time ? [`${t.date}|${t.time}|${t.amount}|${t.type}`] : []);
   const existing = new Set(db.tx.filter(t => !t.sample).flatMap(keys));
   const seen = new Map();
@@ -950,7 +952,7 @@ function reviewSheet(found, imgs, raws, fails = []) {
     const ks = keys(t);
     t.dup = ks.some(k => existing.has(k) || (seen.has(k) && seen.get(k) !== t.img));
     ks.forEach(k => { if (!seen.has(k)) seen.set(k, t.img); });
-    t.on = !t.dup;
+    t.on = !t.dup && !t.offset;
   });
   const n = () => found.filter(t => t.on).length;
   const body = `
@@ -970,7 +972,7 @@ function reviewSheet(found, imgs, raws, fails = []) {
           <select class="inp f-cat" aria-label="카테고리">${CATS.map(c => `<option value="${c.id}" ${c.id === t.cat ? 'selected' : ''}>${c.icon} ${c.name}</option>`).join('')}</select>
           <button class="typ ${t.type}">${t.type === 'in' ? '수입' : '지출'}</button></div>
         <span></span>
-        <div class="badges">${t.dup ? '<span class="badge">이미 있는 내역</span>' : ''}${t.dateGuessed ? '<span class="badge">날짜 확인</span>' : ''}${t.conf < 60 ? '<span class="badge">글자 확인</span>' : ''}</div>
+        <div class="badges">${t.dup ? '<span class="badge">이미 있는 내역</span>' : ''}${t.offset ? `<span class="badge">${t.offset} · 빼 둠</span>` : ''}${t.dateGuessed ? '<span class="badge">날짜 확인</span>' : ''}${t.conf < 60 ? '<span class="badge">글자 확인</span>' : ''}</div>
       </div>`).join('')}</div>
     <details class="raw"><summary>인식된 원문 보기</summary><pre>${esc(raws.join('\n\n— 다음 —\n\n'))}</pre></details>`;
   const sh = openSheet(`인식 결과 ${found.length}건`, body,
@@ -1008,7 +1010,7 @@ function reviewSheet(found, imgs, raws, fails = []) {
     clearSamples();
     if (!db.view.includes(book)) db.view.push(book);
     add.forEach(t => {
-      db.tx.push({ id: uid(), book, date: t.date || isoDay(today), time: t.time || null, name: (t.name || '').trim() || '(이름 확인)', amount: t.amount, type: t.type, cat: t.cat, hidden: false, memo: '' });
+      db.tx.push({ id: uid(), book, date: t.date || isoDay(today), time: t.time || null, name: (t.name || '').trim() || '(이름 확인)', amount: t.amount, type: t.type, cat: t.cat, hidden: false, memo: t.memo || '' });
       if (t.catEdited) db.rules[normName(t.name)] = t.cat;
     });
     const months = {}; add.forEach(t => months[t.date.slice(0, 7)] = (months[t.date.slice(0, 7)] || 0) + 1);

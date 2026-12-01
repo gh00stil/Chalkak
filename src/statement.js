@@ -55,6 +55,7 @@ function parseMoney(v) {
 }
 
 // rows: array of arrays (cells). returns parsed transactions or null when no header could be found
+const cell0 = t => (t.hint && t.hint !== '이체') ? t.hint : '';             // a real 카테고리 column in the file
 function tableToTx(rows, opts = {}) {
   const ref = opts.ref || new Date();
   const h = findHeader(rows);
@@ -95,11 +96,12 @@ function tableToTx(rows, opts = {}) {
     if (!time && c.time !== undefined) { const tm = String(r[c.time] || '').match(/(\d{1,2}):(\d{2})/); if (tm) time = `${pad(+tm[1])}:${tm[2]}`; }
     const name = String(cell('desc') || cell('memo') || cell('type') || '').replace(/\s+/g, ' ').trim() || '(내용 없음)';
     const hint = String(cell('cat') || '').trim() || (/이체|송금/.test(String(cell('type') || '')) ? '이체' : '');
-    last = { date: dt.date, time, name, amount: Math.round(amount), type, hint, conf: 100, dateGuessed: false };
+    const sec = (String(cell('date') || '').match(/\d{1,2}:\d{2}:(\d{2})/) || [])[1];
+    last = { date: dt.date, time, sec: sec ? +sec : 0, name, amount: Math.round(amount), type, hint, typeTxt: String(cell('type') || '').replace(/\s/g, ''), memo: String(cell('memo') || '').trim(), conf: 100, dateGuessed: false };
     out.push(last);
   }
   const rules = opts.rules || {};
-  out.forEach(t => { t.cat = guessCategory(t.name, t.hint || (t.type === 'in' ? '' : ''), t.type, rules); if (/이체|송금/.test(String(t.name)) && t.cat === 'etc') t.cat = 'xfer'; });
+  out.forEach(t => { t.cat = String(cell0(t)).trim() ? guessCategory(t.name, t.hint, t.type, rules) : catFromStatement(t.name, t.typeTxt, t.type, rules); });
   return out;
 }
 
