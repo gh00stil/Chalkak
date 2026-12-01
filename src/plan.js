@@ -677,3 +677,17 @@ function catColorSheet(id) {
   sh.querySelector('#ccDef').onclick = () => { set(null); settingsSheet(); };
   sh.querySelector('#ccDone').onclick = () => settingsSheet();
 }
+
+/* ---------- 가계부 색 고르기 ---------- */
+function bookColorSheet(id) {
+  const b = bookOf(id);
+  const pal = [...new Set([...BOOK_COLORS, ...SWATCHES])];
+  const sh = openSheet(`${esc(b.name)} 색`, `
+    <div class="swgrid">${pal.map(col => `<button data-col="${col}" class="${col.toLowerCase() === b.color.toLowerCase() ? 'on' : ''}" style="background:${col}" aria-label="${col}"></button>`).join('')}</div>
+    <label class="chk" style="margin-top:12px"><input type="color" id="bcPick" value="${b.color}" style="width:44px;height:32px;border:0;background:none;padding:0"> 직접 고르기</label>`,
+    `<button class="btn pri" id="bcDone">완료</button>`);
+  const set = col => { b.color = col; save(); render(); sh.querySelectorAll('[data-col]').forEach(x => x.classList.toggle('on', x.dataset.col === col)); };
+  sh.querySelectorAll('[data-col]').forEach(x => x.onclick = () => set(x.dataset.col));
+  sh.querySelector('#bcPick').oninput = e => set(e.target.value.toUpperCase());
+  sh.querySelector('#bcDone').onclick = () => booksSheet();
+}

@@ -742,7 +742,7 @@ function booksSheet() {
     sh.querySelectorAll('.bkrow').forEach(row => {
       const b = bookOf(row.dataset.b);
       row.querySelector('.inp').onchange = e => { b.name = e.target.value.trim() || b.name; e.target.value = b.name; delete b.sample; save(); render(); };
-      row.querySelector('[data-color]').onclick = e => { b.color = BOOK_COLORS[(BOOK_COLORS.indexOf(b.color) + 1) % BOOK_COLORS.length]; e.currentTarget.style.background = b.color; save(); render(); };
+      row.querySelector('[data-color]').onclick = () => bookColorSheet(b.id);
       const del = row.querySelector('[data-delbook]');
       if (del) del.onclick = () => {
         const n = db.tx.filter(t => t.book === b.id).length + db.plans.filter(t => t.book === b.id).length;
