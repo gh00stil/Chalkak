@@ -404,7 +404,7 @@ const ICONS = { white: '흰 바탕 원화', snap: '찰칵', won: '원화', pig: 
 function applyAppearance() {
   const th = THEMES[db.theme] || THEMES.classic;
   // category + book colours follow the theme; books keep their slot in the palette
-  CATS.forEach(c => { c.color0 ||= c.color; c.color = (th.cats && th.cats[c.id]) || c.color0; });
+  CATS.forEach(c => { c.color0 ||= c.color; c.color = (db.catColors && db.catColors[c.id]) || (th.cats && th.cats[c.id]) || c.color0; });
   const oldPal = [...BOOK_COLORS], newPal = th.books || BOOK_COLORS_BRIGHT;
   newPal.forEach((c, i) => BOOK_COLORS[i] = c);
   db.books.forEach(b => { const i = oldPal.indexOf(b.color) >= 0 ? oldPal.indexOf(b.color) : BOOK_COLORS_BRIGHT.indexOf(b.color); if (i >= 0) b.color = newPal[i]; });
@@ -554,7 +554,7 @@ function stampChanges() {
 }
 function syncPayload() {
   return { app: 'chalkak', v: 3, exportedAt: Date.now(), tx: db.tx.filter(t => !t.sample), plans: (db.plans || []).filter(t => !t.sample),
-    books: db.books.filter(b => !b.sample), rules: db.rules, startBal: db.startBal, del: db.del || {} };
+    books: db.books.filter(b => !b.sample), rules: db.rules, startBal: db.startBal, catColors: db.catColors || {}, del: db.del || {} };
 }
 function mergeIn(d) {
   if (!d || !Array.isArray(d.tx)) throw new Error('형식이 맞지 않아요');
@@ -578,6 +578,7 @@ function mergeIn(d) {
   db.books.forEach(b => { if (!before.has(b.id)) db.view.push(b.id); });
   db.rules = { ...(d.rules || {}), ...db.rules };
   db.startBal = { ...(d.startBal || {}), ...db.startBal };
+  db.catColors = { ...(d.catColors || {}), ...(db.catColors || {}) };
   db.del = del;
   fixBooks();
   rehash();
@@ -629,4 +630,34 @@ function syncHtml() {
 function wireSync(root) {
   root.querySelector('#syncOut').onclick = exportSync;
   root.querySelector('#syncIn').onclick = () => { $('#file3').value = ''; $('#file3').click(); };
+}
+
+/* ---------- 카테고리 색 직접 고르기 ---------- */
+const SWATCHES = [...new Set([...Object.values(MUTED), '#03468F', '#006781', '#B9C8D0', '#C9B8B1', '#5E6B8C', '#4F7F86', ...CATS.map(c => c.color0 || c.color)])];
+function catColorsHtml() {
+  const custom = Object.keys(db.catColors || {}).length;
+  return `<div class="sec"><h3>카테고리 색</h3>
+    <div class="catcolors">${CATS.map(c => `<button data-catcolor="${c.id}"><span class="ccsw" style="background:${c.color}"></span><span class="ccn">${c.icon} ${c.name}</span>${db.catColors && db.catColors[c.id] ? '<span class="ccmark">변경</span>' : ''}</button>`).join('')}</div>
+    ${custom ? `<button class="txtbtn" id="ccReset" style="margin-top:8px;padding-left:0">모두 테마 기본 색으로 되돌리기</button>` : ''}</div>`;
+}
+function wireCatColors(root) {
+  root.querySelectorAll('[data-catcolor]').forEach(b => b.onclick = () => catColorSheet(b.dataset.catcolor));
+  const r = root.querySelector('#ccReset');
+  if (r) r.onclick = () => { db.catColors = {}; save(); applyAppearance(); render(); renderSettings(root); toast('카테고리 색을 되돌렸어요'); };
+}
+function catColorSheet(id) {
+  const c = CAT[id];
+  const sh = openSheet(`${c.icon} ${c.name} 색`, `
+    <div class="swgrid">${SWATCHES.map(col => `<button data-col="${col}" class="${col.toLowerCase() === c.color.toLowerCase() ? 'on' : ''}" style="background:${col}" aria-label="${col}"></button>`).join('')}</div>
+    <label class="chk" style="margin-top:16px"><input type="color" id="ccPick" value="${c.color}" style="width:44px;height:32px;border:0;background:none;padding:0"> 직접 고르기</label>`,
+    `<button class="btn" id="ccDef">테마 기본 색</button><button class="btn pri" id="ccDone">완료</button>`);
+  const set = col => {
+    (db.catColors ||= {})[id] = col; if (!col) delete db.catColors[id];
+    save(); applyAppearance(); render();
+    sh.querySelectorAll('[data-col]').forEach(x => x.classList.toggle('on', x.dataset.col === col));
+  };
+  sh.querySelectorAll('[data-col]').forEach(b => b.onclick = () => set(b.dataset.col));
+  sh.querySelector('#ccPick').oninput = e => set(e.target.value.toUpperCase());
+  sh.querySelector('#ccDef').onclick = () => { set(null); settingsSheet(); };
+  sh.querySelector('#ccDone').onclick = () => settingsSheet();
 }

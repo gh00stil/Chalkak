@@ -199,6 +199,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .seg3 button { height: 36px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .seg3 button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 
+/* category colours */
+.catcolors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.catcolors button { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: 13.5px; text-align: left; min-width: 0; }
+.ccsw { width: 22px; height: 22px; border-radius: 6px; flex: none; }
+.ccn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ccmark { font-size: 11px; color: var(--accent); font-weight: 600; }
+.swgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.swgrid button { aspect-ratio: 1; max-width: 100%; border-radius: 12px; border: 2px solid transparent; }
+.swgrid button.on { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--surface); }
+
 /* books */
 .books { display: flex; gap: 6px; overflow-x: auto; padding-block: 2px 12px; margin-inline: -4px; padding-inline: 4px; scrollbar-width: none; }
 .books::-webkit-scrollbar { display: none; }
@@ -1190,6 +1200,7 @@ function renderSettings(sh) {
   const real = db.tx.filter(t => !t.sample);
   sh.innerHTML = `${syncHtml()}
     ${appearanceHtml()}
+    ${catColorsHtml()}
     <div class="sec"><h3>가계부</h3><div class="list"><button id="sBooks"><span>가계부 추가 · 이름 바꾸기</span><span class="x num">${db.books.length}개</span></button></div></div>
     <div class="sec"><h3>내보내기 · 백업</h3><div class="list">
       <button id="sCsv"><span>보고 있는 가계부 · 이번 달 CSV 복사</span><span class="x">엑셀·넘버스에 붙여넣기</span></button>
@@ -1204,6 +1215,7 @@ function renderSettings(sh) {
   wireAppearance(sh, () => renderSettings(sh));
   sh.querySelector('#sBooks').onclick = booksSheet;
   wireSync(sh);
+  wireCatColors(sh);
   const csv = list => '가계부,날짜,시간,내역,구분,카테고리,금액,숨김,메모\n' + list.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
     .map(t => [bookOf(t.book).name, t.date, t.time || '', t.name, t.type === 'in' ? '수입' : '지출', CAT[t.cat]?.name || t.cat, t.amount, t.hidden ? 'Y' : '', t.memo || '']
       .map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
@@ -1803,7 +1815,7 @@ const ICONS = { white: '흰 바탕 원화', snap: '찰칵', won: '원화', pig: 
 function applyAppearance() {
   const th = THEMES[db.theme] || THEMES.classic;
   // category + book colours follow the theme; books keep their slot in the palette
-  CATS.forEach(c => { c.color0 ||= c.color; c.color = (th.cats && th.cats[c.id]) || c.color0; });
+  CATS.forEach(c => { c.color0 ||= c.color; c.color = (db.catColors && db.catColors[c.id]) || (th.cats && th.cats[c.id]) || c.color0; });
   const oldPal = [...BOOK_COLORS], newPal = th.books || BOOK_COLORS_BRIGHT;
   newPal.forEach((c, i) => BOOK_COLORS[i] = c);
   db.books.forEach(b => { const i = oldPal.indexOf(b.color) >= 0 ? oldPal.indexOf(b.color) : BOOK_COLORS_BRIGHT.indexOf(b.color); if (i >= 0) b.color = newPal[i]; });
@@ -1953,7 +1965,7 @@ function stampChanges() {
 }
 function syncPayload() {
   return { app: 'chalkak', v: 3, exportedAt: Date.now(), tx: db.tx.filter(t => !t.sample), plans: (db.plans || []).filter(t => !t.sample),
-    books: db.books.filter(b => !b.sample), rules: db.rules, startBal: db.startBal, del: db.del || {} };
+    books: db.books.filter(b => !b.sample), rules: db.rules, startBal: db.startBal, catColors: db.catColors || {}, del: db.del || {} };
 }
 function mergeIn(d) {
   if (!d || !Array.isArray(d.tx)) throw new Error('형식이 맞지 않아요');
@@ -1977,6 +1989,7 @@ function mergeIn(d) {
   db.books.forEach(b => { if (!before.has(b.id)) db.view.push(b.id); });
   db.rules = { ...(d.rules || {}), ...db.rules };
   db.startBal = { ...(d.startBal || {}), ...db.startBal };
+  db.catColors = { ...(d.catColors || {}), ...(db.catColors || {}) };
   db.del = del;
   fixBooks();
   rehash();
@@ -2028,6 +2041,36 @@ function syncHtml() {
 function wireSync(root) {
   root.querySelector('#syncOut').onclick = exportSync;
   root.querySelector('#syncIn').onclick = () => { $('#file3').value = ''; $('#file3').click(); };
+}
+
+/* ---------- 카테고리 색 직접 고르기 ---------- */
+const SWATCHES = [...new Set([...Object.values(MUTED), '#03468F', '#006781', '#B9C8D0', '#C9B8B1', '#5E6B8C', '#4F7F86', ...CATS.map(c => c.color0 || c.color)])];
+function catColorsHtml() {
+  const custom = Object.keys(db.catColors || {}).length;
+  return `<div class="sec"><h3>카테고리 색</h3>
+    <div class="catcolors">${CATS.map(c => `<button data-catcolor="${c.id}"><span class="ccsw" style="background:${c.color}"></span><span class="ccn">${c.icon} ${c.name}</span>${db.catColors && db.catColors[c.id] ? '<span class="ccmark">변경</span>' : ''}</button>`).join('')}</div>
+    ${custom ? `<button class="txtbtn" id="ccReset" style="margin-top:8px;padding-left:0">모두 테마 기본 색으로 되돌리기</button>` : ''}</div>`;
+}
+function wireCatColors(root) {
+  root.querySelectorAll('[data-catcolor]').forEach(b => b.onclick = () => catColorSheet(b.dataset.catcolor));
+  const r = root.querySelector('#ccReset');
+  if (r) r.onclick = () => { db.catColors = {}; save(); applyAppearance(); render(); renderSettings(root); toast('카테고리 색을 되돌렸어요'); };
+}
+function catColorSheet(id) {
+  const c = CAT[id];
+  const sh = openSheet(`${c.icon} ${c.name} 색`, `
+    <div class="swgrid">${SWATCHES.map(col => `<button data-col="${col}" class="${col.toLowerCase() === c.color.toLowerCase() ? 'on' : ''}" style="background:${col}" aria-label="${col}"></button>`).join('')}</div>
+    <label class="chk" style="margin-top:16px"><input type="color" id="ccPick" value="${c.color}" style="width:44px;height:32px;border:0;background:none;padding:0"> 직접 고르기</label>`,
+    `<button class="btn" id="ccDef">테마 기본 색</button><button class="btn pri" id="ccDone">완료</button>`);
+  const set = col => {
+    (db.catColors ||= {})[id] = col; if (!col) delete db.catColors[id];
+    save(); applyAppearance(); render();
+    sh.querySelectorAll('[data-col]').forEach(x => x.classList.toggle('on', x.dataset.col === col));
+  };
+  sh.querySelectorAll('[data-col]').forEach(b => b.onclick = () => set(b.dataset.col));
+  sh.querySelector('#ccPick').oninput = e => set(e.target.value.toUpperCase());
+  sh.querySelector('#ccDef').onclick = () => { set(null); settingsSheet(); };
+  sh.querySelector('#ccDone').onclick = () => settingsSheet();
 }
 
 
