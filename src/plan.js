@@ -579,6 +579,7 @@ const ago = ts => { if (!ts) return '아직 안 함'; const m = Math.round((Date
 async function exportSync() {
   const json = JSON.stringify(syncPayload());
   const file = new File([json], SYNC_NAME, { type: 'application/json' });
+  if (!standalone) { copyText(json, '동기화 코드를 복사했어요. iCloud 메모에 붙여 두고 다른 기기에서 "백업 코드로 복원"에 붙여넣어 주세요'); db.lastExport = Date.now(); save(); return; }
   const done = () => { db.lastExport = Date.now(); save(); render(); if (sheetEl && sheetEl.sh.querySelector('#syncSec')) renderSettings(sheetEl.sh.querySelector('.bd')); };
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
